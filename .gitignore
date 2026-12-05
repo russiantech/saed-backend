@@ -1,12 +1,36 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Virtual environments
 .venv/
 venv/
-.env*
+env/
+ENV/
+
+# Environment / secrets (keep the example)
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+
+# Databases
 db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Django generated
 staticfiles/
 media/*
 protected_media/*
@@ -14,3 +38,17 @@ protected_media/*
 !protected_media/.gitkeep
 tmp/
 stderr.log
+*.log
+logs/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Packaging
+*.zip
+dist/
+build/

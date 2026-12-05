@@ -108,7 +108,7 @@ from .trainers import (
 
 # Payments
 from .payments import (
-    PaymentConfigView, TrainerActivationInitView, VideoUploadInitView, LessonPayInitView,
+    PaymentConfigView, TrainerActivationInitView, VideoUploadInitView, LessonPayInitView, CoursePayInitView,
     PaymentVerifyView, MyPaymentsView, PaymentDetailView, TrainerEarningsView, paystack_webhook,
     AdminPendingRefundsView, AdminProcessRefundView, AdminRejectRefundView,
 )

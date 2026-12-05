@@ -195,7 +195,7 @@ class DunisPaymentsView(APIView):
         items, pagination = paginate(request, qs, default_size=25, max_size=200)
         return Response({
             "payments": [payment_payload(p, include_admin=True) for p in items], "pagination": pagination,
-            "summary": {"videoUploads": tot("video_upload"), "lessonAccess": tot("lesson_access"),
+            "summary": {"videoUploads": tot("video_upload"), "lessonAccess": tot("lesson_access"), "courseFees": tot("course_fee"),
                         "trainerActivation": tot("trainer_activation"),
                         "statusCounts": {s: counts.get(s, 0) for s in
                                          ("pending", "success", "failed", "abandoned", "mismatch", "refunded")}},

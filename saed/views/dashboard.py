@@ -85,7 +85,7 @@ class DashboardView(APIView):
                 from django.db.models import Sum
                 ok = Payment.objects.filter(status="success")
                 video_total = ok.filter(payment_type="video_upload").aggregate(s=Sum("expected_amount_kobo"))["s"] or 0
-                lesson_total = ok.filter(payment_type="lesson_access").aggregate(s=Sum("expected_amount_kobo"))["s"] or 0
+                lesson_total = ok.filter(payment_type__in=("lesson_access", "course_fee")).aggregate(s=Sum("expected_amount_kobo"))["s"] or 0
                 payload["stats"] = {
                     "totalTrainers": t["total"], "approvedTrainers": t["approved"],
                     "pendingTrainers": t["pending"], "declinedTrainers": t["declined"], "removedTrainers": t["removed"],
@@ -93,7 +93,7 @@ class DashboardView(APIView):
                     "pendingPayments": t["pending_payments"],
                     "videoUploadsPaid": ok.filter(payment_type="video_upload").count(),
                     "videoUploadRevenue": video_total / 100,
-                    "lessonPayments": ok.filter(payment_type="lesson_access").count(),
+                    "lessonPayments": ok.filter(payment_type__in=("lesson_access", "course_fee")).count(),
                     "lessonPaymentVolume": lesson_total / 100,
                     "paymentsNeedingReview": Payment.objects.filter(status="mismatch").count(),
                     "totalCorpers": Profile.objects.filter(role="corps_member").exclude(is_hidden=True).count(),

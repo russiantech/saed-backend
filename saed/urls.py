@@ -97,6 +97,7 @@ urlpatterns = [
     path("payments/trainer-activation/", views.TrainerActivationInitView.as_view()),
     path("payments/video-upload/", views.VideoUploadInitView.as_view()),
     path("payments/lesson/", views.LessonPayInitView.as_view()),
+    path("payments/course/", views.CoursePayInitView.as_view()),
     path("payments/verify/", views.PaymentVerifyView.as_view()),
     path("payments/mine/", views.MyPaymentsView.as_view()),
     path("payments/<str:reference>/", views.PaymentDetailView.as_view()),

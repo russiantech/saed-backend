@@ -61,6 +61,14 @@ Dunis Admin has final authority on fees and disputed payments; SAED Admin has th
 * Frontend now requires Node ≥ 22.13 (pdfjs-dist 6.5.438 – the first release without the 2026 arbitrary-JS-execution advisory).
 
 
+## v2.6.0 — Post-Camp course fee; .gitignore  *(backend)*
+* **Course fee (Post-Camp).** `Course.price` (NGN, migration `0009_course_price`) — a Post-Camp course is sold as a whole; In-Camp courses stay free to enter and keep **per-lesson** pricing. Set it with `price` on `POST/PATCH /api/manage/courses/` (≥ 0; forced to 0 for In-Camp). Course payloads gain `price`, `isPaid`; course detail gains `requiresPayment` for the viewing corps member.
+* New `POST /api/payments/course/ {courseId}` (Paystack, same platform-fee split and trainer subaccount as lessons). A verified `course_fee` payment (type added; references `SAED-CRS-…`) confirms the enrolment and connects the corps member to the trainer. A priced course answers `POST /api/courses/{id}/enroll/` with **402** `paymentRequired` and never leaves a pending row. Duplicate payments are flagged for admins; wrong amounts never enrol.
+* Post-Camp lessons are never priced: lesson `price`/`isLocked` are ignored (stored as free) and `requires_payment()` is false for them. **Existing Post-Camp lessons that were locked/priced become free — set a course fee on those courses.**
+* Trainer earnings, admin dashboard totals and Dunis summary (`courseFees`) now include course fees.
+* `.gitignore` / `.dockerignore` extended (venvs, secrets, SQLite WAL, logs, caches, editors, archives).
+* Tests: lesson-pricing tests moved to In-Camp courses; new `CourseFeeTests`.
+
 ## v2.5.2 — SAED admins get the full Users action set  *(backend)*
 * `PATCH /api/manage/users/{id}/`: `saed_admin` may now remove, restore and activate/deactivate trainers, exactly like `dunis_admin` (previously these returned 403). Transition rules are unchanged for both roles: Approve is refused for removed accounts, Restore always lands on pending, an admin cannot deactivate themselves.
 * Self-deactivation now returns 400 (self-protection rule) instead of 403.

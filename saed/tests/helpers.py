@@ -97,3 +97,15 @@ def gateway_success(reference, kobo, email, *, fees=0, bearer_fees=False, curren
         d["requested_amount"] = kobo
     d.update(extra)
     return d
+
+
+def mk_incamp_world(trainer_profile=None):
+    """Stream + camp + In-Camp trainer + In-Camp course, for tests of per-lesson (In-Camp) pricing."""
+    from ..models import OrientationCamp
+    stream = mk_stream(1)
+    camp = OrientationCamp.objects.create(
+        name="Camp A", state="Lagos", start_date=stream.start_date, end_date=stream.end_date,
+        is_active=True, stream=stream)
+    trainer = mk_incamp("ict-trainer@x.com", "trainer", stream, **(trainer_profile or {}))
+    course = mk_course(trainer, course_type="in_camp", orientation_camp=camp, stream=stream)
+    return stream, camp, trainer, course

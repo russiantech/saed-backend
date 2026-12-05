@@ -1,8 +1,11 @@
 """Course views: public catalogue, trainer CRUD, admin restrict/unrestrict, enrolment, progress.
 
-Hierarchy is Course → Lessons. There is no course price: enrolment is free and
-individual lessons decide whether extra payment is needed.
+Hierarchy is Course → Lessons. Pricing follows the track: a Post-Camp course carries its own
+enrolment price (paid once, via /api/payments/course/); an In-Camp course is free to enter and
+its individual lessons decide whether extra payment is needed.
 """
+from decimal import Decimal, InvalidOperation
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils.timezone import now
@@ -28,7 +31,7 @@ COURSE_FIELD_MAP = {
     "orientationCampId": "orientation_camp_id", "learningObjectives": "learning_objectives",
     "prerequisites": "prerequisites", "trainingLocation": "training_location",
     "trainingLga": "training_lga", "trainingState": "training_state",
-    "isPublished": "is_published", "location": "location",
+    "isPublished": "is_published", "location": "location", "price": "price",
 }
 
 
@@ -145,6 +148,12 @@ def lesson_schedule(course, limit=8, rows=None):
             for l in rows]
 
 
+def _course_price(data):
+    """Validated enrolment price as a 2-dp Decimal (validation already done by `_validate_course`)."""
+    raw = data.get("price")
+    return Decimal(str(raw if raw not in (None, "") else 0)).quantize(Decimal("0.01"))
+
+
 def _validate_course(data, partial=False):
     fields = {}
     title = (data.get("title") or "").strip()
@@ -155,6 +164,13 @@ def _validate_course(data, partial=False):
     ctype = data.get("courseType")
     if ctype is not None and ctype not in ("in_camp", "post_camp"):
         fields["courseType"] = "Choose In-Camp or Post-Camp."
+    if data.get("price") not in (None, ""):
+        try:
+            price = Decimal(str(data.get("price")))
+            if not price.is_finite() or price < 0 or price > Decimal("10000000"):
+                raise ValueError
+        except (InvalidOperation, ValueError, TypeError):
+            fields["price"] = "Enter a valid price (₦0 or more)."
     ms = data.get("maxStudents")
     if ms not in (None, ""):
         try:
@@ -225,6 +241,8 @@ class ManageCoursesView(APIView):
                     duration_weeks=_safe_int(data.get("durationWeeks"), 4) or 4,
                     start_date=start, end_date=end,
                     max_students=_safe_int(data.get("maxStudents"), 40) or 40,
+                    # Only Post-Camp courses are sold as a whole; In-Camp pricing lives on lessons.
+                    price=_course_price(data) if course_type == "post_camp" else Decimal("0.00"),
                     course_type=course_type, orientation_camp=camp,
                     learning_objectives=data.get("learningObjectives") if isinstance(data.get("learningObjectives"), list) else [],
                     prerequisites=(data.get("prerequisites") or "").strip(),
@@ -308,12 +326,16 @@ class ManageCourseDetailView(APIView):
                 value = []
             elif model_field == "orientation_camp_id":
                 value = value or None
+            elif model_field == "price":
+                value = _course_price({"price": value})
             elif isinstance(value, str):
                 value = value.strip()
             setattr(course, model_field, value)
         if course.start_date and course.end_date and course.end_date < course.start_date:
             return Response({"error": "End date must be after start date.", "fields": {"endDate": "End date must be after start date."}},
                             status=status.HTTP_400_BAD_REQUEST)
+        if course.course_type != "post_camp":
+            course.price = Decimal("0.00")
         if course.course_type == "in_camp":
             if course.approval_status != "approved":
                 if course.is_published:
@@ -479,6 +501,9 @@ class CourseDetailView(APIView):
             "canConsume": can_consume,
             "inCampBlocked": blocked,
             "enrolledCount": course.enrollments.filter(status="confirmed").count(),
+            "requiresPayment": bool(course.course_type == "post_camp" and course.is_paid and not enrolled
+                                    and not owner and not admin
+                                    and role_for(user) == "corps_member"),
             "trainer": trainer_data,
             "bankTransfer": bank,
             "lessons": out,
@@ -541,7 +566,9 @@ class MyEnrollmentsView(APIView):
 
 
 class CourseEnrollView(APIView):
-    """Enrol in a course. Free and immediate; connects the corps member to the trainer in the same step."""
+    """Enrol in a free course (immediate; connects the corps member to the trainer in the same step).
+
+    A priced Post-Camp course answers 402 here: it is enrolled through the Paystack flow instead."""
     permission_classes = [HasRole("corps_member")]
 
     def post(self, request, course_id=None):
@@ -568,6 +595,13 @@ class CourseEnrollView(APIView):
             if enrollment.status == "rejected":
                 return Response({"error": "The trainer has declined your enrolment in this course."},
                                 status=status.HTTP_403_FORBIDDEN)
+            if course.course_type == "post_camp" and course.is_paid:
+                # Paid Post-Camp course: enrolment is only ever confirmed by a verified payment.
+                if created:
+                    transaction.set_rollback(True)   # do not leave a pending row behind for an unpaid attempt
+                return Response({"error": "This course has an enrolment fee. Pay to enrol.", "paymentRequired": True,
+                                 "price": str(course.price), "courseId": str(course.public_id)},
+                                status=status.HTTP_402_PAYMENT_REQUIRED)
             confirmed = CourseEnrollment.objects.filter(course=course, status="confirmed").count()
             if confirmed >= course.max_students:
                 return Response({"error": "This course is full.", "slotsFull": True}, status=status.HTTP_400_BAD_REQUEST)

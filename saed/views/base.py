@@ -512,10 +512,12 @@ def course_payload(course, request=None):
     if lesson_count is None:
         lessons = course.lessons.filter(is_published=True)
         lesson_count = lessons.count()
-        paid_count = lessons.filter(is_locked=True, price__gt=0).count()
+        paid_count = lessons.filter(is_locked=True, price__gt=0).count() if course.course_type == "in_camp" else 0
         enrolled = course.enrollments.filter(status="confirmed").count()
     else:
         paid_count, enrolled = course._paid_count, course._enrolled_count
+        if course.course_type != "in_camp":   # Post-Camp lessons are never charged separately
+            paid_count = 0
     camp = course.orientation_camp
     return {
         # Public identifier (UUID). Legacy integer ids are still ACCEPTED by the API.
@@ -532,6 +534,9 @@ def course_payload(course, request=None):
         "startDate": course.start_date.isoformat() if course.start_date else None,
         "endDate": course.end_date.isoformat() if course.end_date else None,
         "maxStudents": course.max_students,
+        # Post-Camp enrolment fee (NGN). In-Camp courses are free to enter; their lessons may be priced instead.
+        "price": str(course.price or 0),
+        "isPaid": bool(course.course_type == "post_camp" and course.price and course.price > 0),
         "enrolledCount": enrolled,
         "availableSlots": max(course.max_students - enrolled, 0),
         "isActive": course.is_active,

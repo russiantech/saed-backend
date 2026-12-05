@@ -57,6 +57,11 @@ def trainer_activation_fee_kobo() -> int:
     return int(getattr(settings, "PAYSTACK_DEFAULT_AMOUNT", 50000))
 
 
+def split_course_amount(amount_kobo: int):
+    """Course enrolment fees use the same platform-fee percentage as premium lessons."""
+    return split_lesson_amount(amount_kobo)
+
+
 def split_lesson_amount(amount_kobo: int):
     """→ (platform_fee_kobo, trainer_share_kobo); platform fee rounded half-up."""
     pct = lesson_platform_fee_percent()

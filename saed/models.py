@@ -245,7 +245,11 @@ import uuid as _uuid
 
 
 class Course(models.Model):
-    """A training programme. Course → Lessons (no modules, no course-level price)."""
+    """A training programme. Course → Lessons (no modules).
+
+    Pricing depends on the track: a Post-Camp course is sold as a whole (``price`` here, paid once to
+    enrol); an In-Camp course is free to enter and its individual lessons may be priced instead.
+    """
     COURSE_TYPE_CHOICES = [
         ("in_camp", "In-Camp"),
         ("post_camp", "Post-Camp"),
@@ -268,6 +272,8 @@ class Course(models.Model):
     start_date = models.DateField(null=True, blank=True)
     end_date = models.DateField(null=True, blank=True)
     max_students = models.PositiveIntegerField(default=40)
+    # Enrolment fee in NGN for Post-Camp courses (0 = free). Always 0 for In-Camp courses.
+    price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True)
     is_restricted = models.BooleanField(default=False)
     restricted_at = models.DateTimeField(null=True, blank=True)
@@ -313,6 +319,11 @@ class Course(models.Model):
             models.Index(fields=["trainer", "course_type"]),
             models.Index(fields=["-created_at"]),
         ]
+
+    @property
+    def is_paid(self):
+        """Post-Camp enrolment fee set (In-Camp courses are always free to enter)."""
+        return bool(self.price and self.price > 0)
 
     def __str__(self):
         return f"[{self.course_type}] {self.title}"
@@ -398,7 +409,12 @@ class Lesson(models.Model):
         return bool(self.price and self.price > 0)
 
     def requires_payment(self):
-        """Locked + price > 0 → corps member must pay (or be granted access)."""
+        """In-Camp only: locked + price > 0 → corps member must pay (or be granted access).
+
+        Post-Camp courses are priced as a whole (``Course.price``), so their lessons never charge separately.
+        """
+        if self.course.course_type != "in_camp":
+            return False
         return bool(self.is_locked and self.is_paid)
 
     @property
@@ -431,13 +447,15 @@ class Payment(models.Model):
     payment_type:
       trainer_activation  trainer  → SAED/Dunis   (account activation)
       video_upload        trainer  → SAED/Dunis   (per-lesson video upload fee)
-      lesson_access       corps    → trainer      (premium lesson, optional split)
+      lesson_access       corps    → trainer      (premium In-Camp lesson, optional split)
+      course_fee          corps    → trainer      (Post-Camp course enrolment fee, optional split)
     Amounts are stored in KOBO (integers) to avoid float/decimal drift.
     """
     TYPE_CHOICES = [
         ("trainer_activation", "Trainer activation"),
         ("video_upload", "Video upload fee"),
         ("lesson_access", "Premium lesson access"),
+        ("course_fee", "Course enrolment fee"),
         ("legacy_feature", "Legacy content-locking fee"),
     ]
     STATUS_CHOICES = [
@@ -450,7 +468,7 @@ class Payment(models.Model):
     ]
 
     reference = models.CharField(max_length=64, unique=True)
-    payment_type = models.CharField(max_length=24, choices=TYPE_CHOICES)
+    payment_type = models.CharField(max_length=24, choices=TYPE_CHOICES)  # <= 24 chars
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     payer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="payments_made"

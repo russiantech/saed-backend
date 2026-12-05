@@ -14,13 +14,13 @@ from django.db import IntegrityError, transaction
 from django.utils.crypto import get_random_string
 from django.utils.timezone import now
 
-from ..models import Lesson, LessonAccess, Payment, Profile, WebhookEvent
+from ..models import Course, CourseEnrollment, Lesson, LessonAccess, Payment, Profile, WebhookEvent
 from . import config, paystack
 from .notify import course_link, frontend_url, notify, notify_admins
 
 logger = logging.getLogger(__name__)
 
-REF_PREFIX = {"trainer_activation": "ACT", "video_upload": "VID", "lesson_access": "LES"}
+REF_PREFIX = {"trainer_activation": "ACT", "video_upload": "VID", "lesson_access": "LES", "course_fee": "CRS"}
 REUSE_WINDOW_MINUTES = 30
 
 
@@ -80,9 +80,11 @@ def initialize(*, payment_type, payer, expected_kobo, trainer=None, course=None,
     with transaction.atomic():
         if lesson is not None:   # serialise concurrent inits for the same lesson (no double charge)
             Lesson.objects.select_for_update().filter(pk=lesson.pk).first()
+        elif course is not None and payment_type == "course_fee":   # ...and for the same course
+            Course.objects.select_for_update().filter(pk=course.pk).first()
         existing = Payment.objects.filter(
             payer=payer, payment_type=payment_type, status="pending",
-            lesson=lesson, expected_amount_kobo=expected_kobo, created_at__gte=cutoff,
+            lesson=lesson, course=course, expected_amount_kobo=expected_kobo, created_at__gte=cutoff,
         ).order_by("-created_at").first()
         if existing and existing.metadata.get("access_code"):
             return _init_payload(existing, {})
@@ -295,7 +297,41 @@ def _effect_lesson_access(payment: Payment):
                reason="payment_success", link="/app/earnings", cta_label="View earnings")
 
 
+def _effect_course_fee(payment: Payment):
+    """Paid enrolment: a verified course fee confirms the corps member's enrolment and connects them to the trainer."""
+    from ..views.base import ensure_trainer_connection
+    course = Course.objects.select_related("trainer").get(pk=payment.course_id)
+    enrollment, _ = CourseEnrollment.objects.select_for_update().get_or_create(
+        student_id=payment.payer_id, course=course)
+    already = enrollment.status == "confirmed" and enrollment.payment_reference not in ("", payment.reference)
+    if already:
+        # Paid twice for the same course: keep the money visible and flag it for a refund decision.
+        payment.metadata = {**payment.metadata, "duplicate_of": enrollment.payment_reference}
+        payment.save(update_fields=["metadata", "updated_at"])
+        notify_admins("Duplicate course payment",
+                      f"Payment {payment.reference} duplicates {enrollment.payment_reference} for course "
+                      f"#{course.id}. Consider a refund.", reason="payment_failed")
+        return
+    enrollment.status = "confirmed"
+    enrollment.confirmed_at = enrollment.confirmed_at or now()
+    enrollment.payment_reference = payment.reference
+    enrollment.payment_verified = True
+    enrollment.amount_paid = config.kobo_to_naira(payment.expected_amount_kobo)
+    enrollment.refund_requested = False
+    enrollment.save()
+    ensure_trainer_connection(payment.payer, course.trainer, "active")
+    notify(payment.payer, "Enrolment confirmed",
+           f"Payment confirmed. You are enrolled in “{course.title}”. Start learning now.",
+           reason="payment_success", link=course_link(course), cta_label="Open course")
+    if course.trainer:
+        notify(course.trainer, "New paid enrolment",
+               f"{payment.payer.get_full_name() or payment.payer.email} paid "
+               f"₦{config.kobo_to_naira(payment.expected_amount_kobo):,.2f} to enrol in “{course.title}”.",
+               reason="payment_success", link="/app/earnings", cta_label="View earnings")
+
+
 _EFFECTS = {
+    "course_fee": _effect_course_fee,
     "trainer_activation": _effect_trainer_activation,
     "video_upload": _effect_video_upload,
     "lesson_access": _effect_lesson_access,

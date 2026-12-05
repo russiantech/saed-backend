@@ -50,10 +50,12 @@ class AmountCheckTests(TestCase):
 @override_settings(PAYSTACK_SECRET_KEY=SECRET, PAYSTACK_PUBLIC_KEY="pk_test_x")
 class LessonPaymentTests(TestCase):
     def setUp(self):
-        self.trainer = mk_user("trainer@x.com", "trainer", bank_verified=True, paystack_subaccount_code="ACCT_abc")
-        self.student = mk_user("student@x.com", "corps_member")
-        self.other = mk_user("other@x.com", "corps_member")
-        self.course = mk_course(self.trainer)
+        from .helpers import mk_incamp, mk_incamp_world
+        # Per-lesson pricing is an In-Camp feature (Post-Camp courses are priced as a whole).
+        stream, camp, self.trainer, self.course = mk_incamp_world(
+            dict(bank_verified=True, paystack_subaccount_code="ACCT_abc"))
+        self.student = mk_incamp("student@x.com", "corps_member", stream, orientation_camp=camp)
+        self.other = mk_incamp("other@x.com", "corps_member", stream, orientation_camp=camp)
         self.lesson = mk_lesson(self.course, title="Premium", price="25000.00", is_locked=True)
         from ..models import CourseEnrollment
         CourseEnrollment.objects.create(student=self.student, course=self.course, status="confirmed")
@@ -334,3 +336,102 @@ class VideoUploadFeeTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         t.profile.refresh_from_db()
         self.assertTrue(t.profile.has_paid and t.profile.payment_verified)
+
+
+@override_settings(PAYSTACK_SECRET_KEY=SECRET, PAYSTACK_PUBLIC_KEY="pk_test_x")
+class CourseFeeTests(TestCase):
+    """Post-Camp courses are priced as a whole; the fee is paid once to enrol."""
+
+    def setUp(self):
+        self.trainer = mk_user("pt@x.com", "trainer", bank_verified=True, paystack_subaccount_code="ACCT_abc")
+        self.student = mk_user("ps@x.com", "corps_member")
+        self.tc, self.c = login(self.trainer), login(self.student)
+        self.course = mk_course(self.trainer, price="15000.00")
+        self.url = f"/api/courses/{self.course.public_id}/enroll/"
+
+    def _init(self, client=None):
+        with patch("saed.services.paystack.initialize_transaction") as init:
+            init.return_value = {"status": True, "data": {"access_code": "AC9", "authorization_url": "https://pay/y"}}
+            return post(client or self.c, "/api/payments/course/", {"courseId": str(self.course.public_id)}), init
+
+    def _verify(self, ref, amount=1500000):
+        with patch("saed.services.paystack.verify_transaction") as v:
+            v.return_value = {"status": True, "data": gateway_success(ref, amount, "ps@x.com")}
+            return post(self.c, "/api/payments/verify/", {"reference": ref})
+
+    def test_trainer_sets_price_on_post_camp_but_not_in_camp(self):
+        r = post(self.tc, "/api/manage/courses/", {"title": "Paid Course", "category": "ict", "maxStudents": 10,
+                                                   "price": "7500.50", "courseType": "post_camp",
+                                                   "startDate": "2027-01-10", "endDate": "2027-02-10"})
+        self.assertIn(r.status_code, (200, 201), r.content)
+        body = r.json().get("course", r.json())
+        self.assertEqual(body["price"], "7500.50")
+        self.assertTrue(body["isPaid"])
+        bad = post(self.tc, "/api/manage/courses/", {"title": "Bad", "category": "ict", "maxStudents": 10, "price": "-5",
+                                                  "startDate": "2027-01-10", "endDate": "2027-02-10"})
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("price", bad.json()["fields"])
+
+    def test_free_course_still_enrols_immediately(self):
+        free = mk_course(self.trainer, title="Free one")
+        r = post(self.c, f"/api/courses/{free.public_id}/enroll/")
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_paid_course_refuses_free_enrol_and_leaves_no_row(self):
+        from ..models import CourseEnrollment
+        r = post(self.c, self.url)
+        self.assertEqual(r.status_code, 402)
+        self.assertTrue(r.json()["paymentRequired"])
+        self.assertFalse(CourseEnrollment.objects.filter(student=self.student, course=self.course).exists())
+
+    def test_init_records_split_and_verify_enrols(self):
+        from ..models import CourseEnrollment
+        r, init = self._init()
+        self.assertEqual(r.status_code, 200, r.content)
+        ref = r.json()["reference"]
+        self.assertTrue(ref.startswith("SAED-CRS-"))
+        p = Payment.objects.get(reference=ref)
+        self.assertEqual((p.payment_type, p.expected_amount_kobo, p.platform_fee_kobo, p.trainer_share_kobo),
+                         ("course_fee", 1500000, 150000, 1350000))
+        self.assertEqual(init.call_args.kwargs["subaccount"], "ACCT_abc")
+        # repeated init reuses the pending payment (no double charge)
+        self._init()
+        self.assertEqual(Payment.objects.filter(payment_type="course_fee").count(), 1)
+        v = self._verify(ref)
+        self.assertEqual(v.status_code, 200, v.content)
+        e = CourseEnrollment.objects.get(student=self.student, course=self.course)
+        self.assertEqual((e.status, e.payment_reference, e.payment_verified), ("confirmed", ref, True))
+        self.assertTrue(self.trainer.notifications.filter(reason="payment_success").exists())
+        # now enrolled: cannot pay again, and the detail no longer asks for payment
+        self.assertEqual(self._init()[0].status_code, 400)
+        detail = self.c.get(f"/api/courses/{self.course.public_id}/").json()
+        self.assertFalse(detail["course"].get("requiresPayment", detail.get("requiresPayment")))
+
+    def test_wrong_amount_does_not_enrol(self):
+        from ..models import CourseEnrollment
+        ref = self._init()[0].json()["reference"]
+        self._verify(ref, amount=100000)
+        self.assertFalse(CourseEnrollment.objects.filter(student=self.student, course=self.course,
+                                                         status="confirmed").exists())
+
+    def test_post_camp_lessons_are_never_priced(self):
+        r = post(self.tc, "/api/manage/lessons/", {"courseId": str(self.course.public_id), "title": "L",
+                                                   "price": "5000", "isLocked": True})
+        self.assertEqual(r.status_code, 201, r.content)
+        lesson = Lesson.objects.get(title="L")
+        self.assertEqual((lesson.price, lesson.is_locked, lesson.requires_payment()), (0, False, False))
+
+    def test_course_fee_counts_in_trainer_earnings(self):
+        ref = self._init()[0].json()["reference"]
+        self._verify(ref)
+        j = self.tc.get("/api/trainer/earnings/").json()
+        self.assertEqual(j["summary"]["salesCount"], 1)
+        self.assertEqual(j["summary"]["gross"], "15000.00")
+        self.assertEqual(j["payments"][0]["type"], "course_fee")
+
+    def test_wrong_track_cannot_buy(self):
+        from .helpers import mk_incamp_world, mk_incamp
+        stream, camp, _, _ = mk_incamp_world()
+        ic = mk_incamp("ics@x.com", "corps_member", stream, orientation_camp=camp)
+        r, _ = self._init(login(ic))
+        self.assertEqual(r.status_code, 403)

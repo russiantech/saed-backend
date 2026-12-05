@@ -105,6 +105,10 @@ def _apply_fields(lesson, data, creating=False):
             errors["scheduledTime"] = "Use HH:MM."
     if "isPublished" in data:
         lesson.is_published = bool(data.get("isPublished"))
+    if lesson.course.course_type != "in_camp":
+        # Post-Camp courses are priced as a whole (Course.price): lessons are never sold separately.
+        lesson.price, lesson.is_locked = Decimal("0.00"), False
+        return errors
     if "price" in data:
         try:
             lesson.price = _parse_price(data.get("price"))

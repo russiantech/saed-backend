@@ -76,9 +76,10 @@ class CourseEnrolmentTests(TestCase):
 @override_settings(PRIVATE_MEDIA_ROOT=TMP)
 class LessonManagementTests(TestCase):
     def setUp(self):
-        self.trainer = mk_user("t@x.com", "trainer")
+        from .helpers import mk_incamp_world
+        _, _, self.trainer, self.course = mk_incamp_world()   # per-lesson pricing is In-Camp only
+        self.post_course = mk_course(mk_user("pt@x.com", "trainer"), title="Post")
         self.other = mk_user("t2@x.com", "trainer")
-        self.course = mk_course(self.trainer)
         self.tc = login(self.trainer)
 
     def _create(self, **kw):
@@ -161,10 +162,11 @@ class LessonManagementTests(TestCase):
 class GatedContentTests(TestCase):
     def setUp(self):
         PlatformSetting.set("video_lesson_upload_fee", {"amount": 2000, "currency": "NGN", "enabled": False})
-        self.trainer = mk_user("t@x.com", "trainer", bank_name="GTB", account_number="0123456789", account_name="T Test")
-        self.s1 = mk_user("s1@x.com", "corps_member")
-        self.s2 = mk_user("s2@x.com", "corps_member")
-        self.course = mk_course(self.trainer)
+        from .helpers import mk_incamp, mk_incamp_world
+        stream, camp, self.trainer, self.course = mk_incamp_world(
+            dict(bank_name="GTB", account_number="0123456789", account_name="T Test"))
+        self.s1 = mk_incamp("s1@x.com", "corps_member", stream, orientation_camp=camp)
+        self.s2 = mk_incamp("s2@x.com", "corps_member", stream, orientation_camp=camp)
         self.free = mk_lesson(self.course, title="Free", order=1, text_content="hello")
         self.paid = mk_lesson(self.course, title="Paid", order=2, is_locked=True, price=1000, text_content="secret")
         tc = login(self.trainer)
@@ -241,7 +243,8 @@ class GatedContentTests(TestCase):
         self.assertEqual(r["Content-Range"].split("/")[0], "bytes 0-9")
 
     def test_non_enrolled_cannot_request_access(self):
-        r = post(self.c2, f"/api/lessons/{self.paid.id}/request-access/")
+        # In-Camp members of the stream use its courses directly; a Post-Camp account has no access at all.
+        r = post(login(mk_user("outsider@x.com", "corps_member")), f"/api/lessons/{self.paid.id}/request-access/")
         self.assertEqual(r.status_code, 403)
 
     def test_cannot_request_access_to_free_lesson(self):

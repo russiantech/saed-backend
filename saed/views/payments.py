@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import CourseEnrollment, Lesson, LessonAccess, Payment
+from ..models import Course, CourseEnrollment, Lesson, LessonAccess, Payment
 from ..services import access, config, paystack
 from ..services import payments as svc
 from ..services.notify import notify
@@ -139,6 +139,47 @@ class LessonPayInitView(APIView):
         return Response({"ok": True, **data, "lessonId": lesson.id, "lessonTitle": lesson.title})
 
 
+class CoursePayInitView(APIView):
+    """Corps member pays (Paystack) the enrolment fee of a Post-Camp course."""
+    permission_classes = [HasRole("corps_member")]
+
+    def post(self, request):
+        from .courses import get_course
+        ref = request.data.get("courseId")
+        try:
+            course = get_course(ref, Course.objects.select_related("trainer", "trainer__profile").filter(
+                is_active=True, is_published=True, is_restricted=False))
+        except (Course.DoesNotExist, ValueError, TypeError):
+            return Response({"error": "Course not found."}, status=status.HTTP_404_NOT_FOUND)
+        reason = access.course_block_reason(request.user, course)
+        if reason:
+            return Response({"error": access.BLOCK_MESSAGES[reason], "wrongTrack": True},
+                            status=status.HTTP_403_FORBIDDEN)
+        if course.course_type != "post_camp" or not course.is_paid:
+            return Response({"error": "This course is free to join.", "isFree": True},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if access.is_enrolled(request.user, course):
+            return Response({"error": "You are already enrolled in this course.", "alreadyEnrolled": True},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if CourseEnrollment.objects.filter(student=request.user, course=course, status="rejected").exists():
+            return Response({"error": "The trainer has declined your enrolment in this course."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if CourseEnrollment.objects.filter(course=course, status="confirmed").count() >= course.max_students:
+            return Response({"error": "This course is full.", "slotsFull": True}, status=status.HTTP_400_BAD_REQUEST)
+        kobo = config.naira_to_kobo(course.price)
+        platform, share = config.split_course_amount(kobo)
+        prof = getattr(course.trainer, "profile", None)
+        sub = prof.paystack_subaccount_code if prof and prof.bank_verified else ""
+        try:
+            data = svc.initialize(payment_type="course_fee", payer=request.user, expected_kobo=kobo,
+                                  trainer=course.trainer, course=course, subaccount=sub or "",
+                                  platform_fee_kobo=platform, trainer_share_kobo=share,
+                                  success_title=f"Enrolment payment for “{course.title}” started.")
+        except svc.PaymentError as exc:
+            return _err(exc)
+        return Response({"ok": True, **data, "courseId": str(course.public_id), "courseTitle": course.title})
+
+
 class PaymentVerifyView(APIView):
     """Server-side verification. Idempotent: verifying the same reference twice is safe and
     never reports a successful payment as failed."""
@@ -195,12 +236,15 @@ class PaymentDetailView(APIView):
 
 
 # ── Trainer earnings ──────────────────────────────────────────────────────────
+# What a corps member pays a trainer: premium In-Camp lessons and Post-Camp course enrolment fees.
+SALE_TYPES = ("lesson_access", "course_fee")
+
 class TrainerEarningsView(APIView):
     permission_classes = [HasRole("trainer")]
 
     def get(self, request):
         user = request.user
-        sales = Payment.objects.filter(trainer=user, payment_type="lesson_access", status="success")
+        sales = Payment.objects.filter(trainer=user, payment_type__in=SALE_TYPES, status="success")
         agg = sales.aggregate(gross=Sum("expected_amount_kobo"), platform=Sum("platform_fee_kobo"),
                               net=Sum("trainer_share_kobo"), n=Count("id"))
         settled = sales.exclude(subaccount_code="").aggregate(s=Sum("trainer_share_kobo"))["s"] or 0
@@ -209,7 +253,7 @@ class TrainerEarningsView(APIView):
             .aggregate(s=Sum("expected_amount_kobo"), n=Count("id"))
         transfers = LessonAccess.objects.filter(lesson__course__trainer=user, source="bank_transfer", status="active")
         prof = user.profile
-        recent_qs = Payment.objects.filter(trainer=user, payment_type="lesson_access").select_related(
+        recent_qs = Payment.objects.filter(trainer=user, payment_type__in=SALE_TYPES).select_related(
             "lesson", "lesson__course", "course", "payer")
         status_f = request.GET.get("status")
         if status_f:

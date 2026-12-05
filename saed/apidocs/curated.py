@@ -1,7 +1,7 @@
 """Hand-written documentation layered on top of the introspected OpenAPI spec."""
 import re
 
-API_VERSION = "2.5.2"
+API_VERSION = "2.6.0"
 
 DESCRIPTION = """\
 The SAED API powers the Skills Acquisition & Entrepreneurship Development platform for NYSC corps members,
@@ -140,7 +140,7 @@ SCHEMAS = {
         "ok": {"type": "boolean"}, "reference": {"type": "string"}, "authorizationUrl": {"type": "string", "format": "uri"},
         "accessCode": {"type": "string"}, "amountKobo": {"type": "integer"}, "amount": {"type": "number"}}},
     "Payment": {"type": "object", "properties": {
-        "reference": {"type": "string"}, "type": {"enum": ["trainer_activation", "video_upload", "lesson_access"]},
+        "reference": {"type": "string"}, "type": {"enum": ["trainer_activation", "video_upload", "lesson_access", "course_fee"]},
         "status": {"enum": ["pending", "success", "failed", "abandoned", "amount_mismatch", "refunded"]},
         "amount": {"type": "number"}, "amountKobo": {"type": "integer"}, "channel": {"type": "string"},
         "createdAt": {"type": "string", "format": "date-time"}}},
@@ -198,7 +198,7 @@ OPERATIONS = {
     "POST /auth/verify-reset-code/": {"summary": "Verify a password-reset code"},
     "POST /auth/reset-password/": {"summary": "Set a new password using a verified code"},
     "PATCH /auth/update-profile/": {"summary": "Update my profile"},
-    "POST /courses/{course_id}/enroll/": {"summary": "Enrol in a course (one step)", "description": "Enrols the corps member and auto-connects them to the course trainer. Idempotent."},
+    "POST /courses/{course_id}/enroll/": {"summary": "Enrol in a course (one step)", "description": "Enrols the corps member and auto-connects them to the course trainer. Idempotent. A priced Post-Camp course answers 402 `paymentRequired`: enrol through `POST /payments/course/` instead."},
     "POST /courses/enroll/": {"summary": "Enrol in a course (courseId in body)"},
     "GET /lessons/{lesson_id}/": {"summary": "View a lesson", "description": "Returns the lesson plus `isAuthorized`; locked premium lessons omit media URLs."},
     "GET /lessons/{lesson_id}/media/{kind}/": {"summary": "Stream private lesson media",
@@ -209,7 +209,10 @@ OPERATIONS = {
     "POST /payments/trainer-activation/": {"summary": "Start trainer activation payment", "response": _ref("PaymentInit"), "body_required": False},
     "POST /payments/video-upload/": {"summary": "Start the video-upload fee payment for a lesson", "description": "Fee is configurable by Dunis Admin (default ₦2,000).",
         "body": _body({"lessonId": {"type": "integer"}}, ["lessonId"]), "response": _ref("PaymentInit")},
-    "POST /payments/lesson/": {"summary": "Start payment for a premium lesson",
+    "POST /payments/course/": {"summary": "Start payment of a Post-Camp course enrolment fee",
+        "description": "Corps member only. Paystack checkout; a verified payment enrols the corps member. 400 if the course is free or already enrolled, 403 for the wrong track.",
+        "body": _body({"courseId": {"type": "string", "format": "uuid"}}, ["courseId"]), "response": _ref("PaymentInit")},
+    "POST /payments/lesson/": {"summary": "Start payment for a premium In-Camp lesson",
         "body": _body({"lessonId": {"type": "integer"}}, ["lessonId"]), "response": _ref("PaymentInit")},
     "POST /payments/verify/": {"summary": "Verify a payment server-side",
         "description": "Calls Paystack, compares the *requested* amount strictly and updates the ledger. Safe to call repeatedly.",
