@@ -161,9 +161,6 @@ class CoursePayInitView(APIView):
         if access.is_enrolled(request.user, course):
             return Response({"error": "You are already enrolled in this course.", "alreadyEnrolled": True},
                             status=status.HTTP_400_BAD_REQUEST)
-        if CourseEnrollment.objects.filter(student=request.user, course=course, status__in=("rejected", "removed")).exists():
-            return Response({"error": "The trainer has declined or removed your enrolment in this course. "
-                                      "Contact the trainer if this is a mistake."}, status=status.HTTP_403_FORBIDDEN)
         prof = getattr(course.trainer, "profile", None)
         sub = prof.paystack_subaccount_code if prof and prof.bank_verified else ""
         if CourseEnrollment.objects.filter(course=course, status="confirmed").count() >= course.max_students:

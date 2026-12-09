@@ -1,6 +1,7 @@
 # Changed / added / removed
 
 ## 2.7.0
+* **De-enrolling (Remove or Decline) now reverts completely:** the enrolment, the corps member's progress in the course and the trainer connection are deleted, so they are back to "not enrolled" with an active Pay button, and nothing lingers on the trainer's Enrolments list. Migration `0011_clear_removed_enrollments` clears any removed/declined rows left by earlier 2.7.0 builds (run `python manage.py migrate`).
 * **Post-Camp course fee now mirrors In-Camp lessons:** Paystack is always offered (split to the trainer's verified subaccount when they have one, `paymentOptions.paystackSplit`), and the trainer's account details are shown directly beside it with an "I have paid" button.
 * **Fixed (PostgreSQL):** confirm/decline/remove on `/trainer/enrollments/` failed with "FOR UPDATE cannot be applied to the nullable side of an outer join"; the row lock now applies to the enrolment only.
 * **Fixed – enrol/pay loop on Post-Camp courses.** The course payload now carries `requiresPayment` and `paymentOptions` where the page reads them; the enrol button opens a payment panel instead of repeating the notice.

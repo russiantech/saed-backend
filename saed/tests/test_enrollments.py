@@ -98,8 +98,8 @@ class PaidEnrolmentTests(TestCase):
         e = CourseEnrollment.objects.get()
         r = post(self.tc, f"/api/trainer/enrollments/{e.id}/reject/", {"reason": "Not received"})
         self.assertEqual(r.status_code, 200)
-        e.refresh_from_db(); self.assertEqual(e.status, "rejected")
-        self.assertEqual(post(self.sc, f"/api/courses/{self.cid}/enroll/", {"method": "bank_transfer"}).status_code, 403)
+        self.assertFalse(CourseEnrollment.objects.exists())        # cleared, not left on the trainer's list
+        self.assertEqual(post(self.sc, f"/api/courses/{self.cid}/enroll/", {"method": "bank_transfer"}).status_code, 202)
 
     # ── Trainer manages / de-enrols students ────────────────────────────────
     def _enrolled(self, client=None, user=None):
@@ -107,36 +107,46 @@ class PaidEnrolmentTests(TestCase):
                                             payment_method="paystack", payment_verified=True, amount_paid="20000")
         return e
 
-    def test_trainer_can_de_enrol_and_the_student_loses_access(self):
+    def test_de_enrolment_reverts_completely(self):
+        from ..models import Connection, Lesson, LessonProgress
         e = self._enrolled()
+        les = Lesson.objects.create(course=self.course, title="L1", order=1, is_published=True)
+        LessonProgress.objects.create(student=self.student, lesson=les)
+        Connection.objects.create(corps_member=self.student, trainer=self.trainer, status="active")
         r = post(self.tc, f"/api/trainer/enrollments/{e.id}/remove/", {"reason": "Left the class"})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["refundNotAutomatic"])
-        e.refresh_from_db(); self.assertEqual((e.status, e.removed_by_id), ("removed", self.trainer.id))
+        # gone: no row, no progress, no connection, nothing on the trainer's list
+        self.assertFalse(CourseEnrollment.objects.exists())
+        self.assertFalse(LessonProgress.objects.exists())
+        self.assertFalse(Connection.objects.filter(corps_member=self.student).exists())
+        self.assertEqual(self.tc.get("/api/trainer/enrollments/").json()["enrollments"], [])
+        # the corps member is back to the normal pay-to-enrol state, button active
         d = self.detail()
         self.assertFalse(d["isEnrolled"])
-        self.assertTrue(d["course"]["paymentOptions"]["removed"])
-        self.assertEqual(post(self.sc, f"/api/courses/{self.cid}/enroll/").status_code, 403)
-        with patch("saed.services.paystack.initialize_transaction"):
-            self.assertEqual(post(self.sc, "/api/payments/course/", {"courseId": self.cid}).status_code, 403)
-        self.assertTrue(self.student.notifications.filter(title="Removed from course").exists())
-        # not in "my courses" any more
+        self.assertTrue(d["course"]["requiresPayment"])
+        self.assertFalse(d["course"]["paymentOptions"]["removed"])
+        self.assertEqual(post(self.sc, f"/api/courses/{self.cid}/enroll/").status_code, 402)
+        with patch("saed.services.paystack.initialize_transaction") as init:
+            init.return_value = {"status": True, "data": {"access_code": "A", "authorization_url": "https://p/y"}}
+            self.assertEqual(post(self.sc, "/api/payments/course/", {"courseId": self.cid}).status_code, 200)
         self.assertEqual(self.sc.get("/api/my-courses/").json()["courses"], [])
 
-    def test_trainer_can_reinstate(self):
+    def test_removed_member_can_pay_and_enrol_again(self):
         e = self._enrolled()
         post(self.tc, f"/api/trainer/enrollments/{e.id}/remove/")
-        r = post(self.tc, f"/api/trainer/enrollments/{e.id}/confirm/")
-        self.assertEqual(r.status_code, 200, r.content)
+        self._enrolled()      # a fresh paid enrolment works as for anyone
         self.assertTrue(self.detail()["isEnrolled"])
 
-    def test_reinstate_respects_capacity(self):
+    def test_remove_keeps_connection_if_still_enrolled_elsewhere(self):
+        from ..models import Connection
+        other_course = mk_course(self.trainer, price="1000.00")
+        other_course.course_type = "post_camp"; other_course.save()
+        CourseEnrollment.objects.create(student=self.student, course=other_course, status="confirmed")
         e = self._enrolled()
+        Connection.objects.create(corps_member=self.student, trainer=self.trainer, status="active")
         post(self.tc, f"/api/trainer/enrollments/{e.id}/remove/")
-        self._enrolled(user=self.other)
-        third = mk_user("st3@x.com", "corps_member")
-        self._enrolled(user=third)
-        self.assertEqual(post(self.tc, f"/api/trainer/enrollments/{e.id}/confirm/").status_code, 400)
+        self.assertTrue(Connection.objects.filter(corps_member=self.student).exists())
 
     def test_only_the_courses_own_trainer_can_manage(self):
         e = self._enrolled()

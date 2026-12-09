@@ -516,8 +516,7 @@ class CourseDetailView(APIView):
         payment_options = None
         if needs_payment:
             payment_options = {**payout_options(course), "requestStatus": my.status if my and my.payment_method == "bank_transfer" else None,
-                               "removed": bool(my and my.status == "removed"),
-                               "rejected": bool(my and my.status == "rejected")}
+                               "removed": False, "rejected": False}
         payload["requiresPayment"] = needs_payment
         payload["enrollmentStatus"] = my.status if my else None
         payload["paymentOptions"] = payment_options
@@ -618,11 +617,6 @@ class CourseEnrollView(APIView):
                 conn = ensure_trainer_connection(request.user, course.trainer, "active")
                 return Response({"ok": True, "alreadyEnrolled": True, "courseId": str(course.public_id),
                                  "connected": bool(conn), "message": "You are already enrolled."})
-            if enrollment.status in ("rejected", "removed"):
-                return Response({"error": "The trainer has " + ("removed you from" if enrollment.status == "removed"
-                                                                 else "declined your enrolment in") +
-                                 " this course. Contact the trainer if this is a mistake."},
-                                status=status.HTTP_403_FORBIDDEN)
             if course.course_type == "post_camp" and course.is_paid:
                 # Paid Post-Camp course: confirmed only by a verified Paystack payment or by the trainer confirming a
                 # direct bank transfer. Here the corps member may claim a transfer (method=bank_transfer).

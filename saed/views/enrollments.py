@@ -1,10 +1,11 @@
 """Enrolment management for Post-Camp trainers (admins can act too).
 
 A trainer sees everyone enrolled (or waiting to be confirmed) in their Post-Camp courses and can:
-  * confirm  - a corps member's direct bank-transfer claim (after the money reached the trainer's own account),
-               or re-confirm a declined/removed corps member;
+  * confirm  - a corps member's direct bank-transfer claim (after the money reached the trainer's own account);
   * reject   - decline a transfer claim that never arrived;
-  * remove   - de-enrol a corps member (their access ends immediately; progress is kept, so reinstating restores it).
+  * remove   - de-enrol a corps member.
+Declining and removing DELETE the enrolment: the corps member goes back to "not enrolled" (progress and the
+trainer connection are cleared too) and can enrol / pay again; nothing lingers on the trainer's list.
 Removing a paid enrolment does NOT move money: refunds stay a conversation between trainer and learner (or an admin
 decision), and the response says so.
 """
@@ -48,7 +49,7 @@ def _row(e):
         "student": {"id": e.student_id, "fullName": e.student.get_full_name() or e.student.email,
                     "email": e.student.email, "phone": getattr(p, "phone", "") or ""},
         "course": {"id": str(c.public_id), "title": c.title, "price": str(c.price or 0), "isPaid": c.is_paid},
-        "canConfirm": e.status in ("pending", "rejected", "removed"),
+        "canConfirm": e.status == "pending",
         "canReject": e.status == "pending",
         "canRemove": e.status in ("confirmed", "pending"),
     }
@@ -77,7 +78,7 @@ class TrainerEnrollmentsView(APIView):
         # pending first (they need action), then newest
         qs = qs.annotate(_p=Case(When(status="pending", then=0), default=1, output_field=IntegerField())).order_by("_p", "-enrolled_at")
         items, pagination = paginate(request, qs, default_size=12, max_size=60)
-        counts = {s: base.filter(status=s).count() for s in ("pending", "confirmed", "removed", "rejected")}
+        counts = {s: base.filter(status=s).count() for s in ("pending", "confirmed")}
         courses = Course.objects.filter(course_type="post_camp")
         if role_for(request.user) == "trainer":
             courses = courses.filter(trainer=request.user)
@@ -91,6 +92,18 @@ class TrainerEnrollmentsView(APIView):
 
 def _load(request, enrollment_id):
     return _scope(request.user).select_for_update(of=("self",)).select_related("course__trainer").filter(pk=enrollment_id).first()
+
+
+def _revert(e):
+    """Delete the enrolment and everything it created, so the corps member is exactly as before enrolling."""
+    from ..models import Connection, LessonProgress
+    student, course = e.student, e.course
+    LessonProgress.objects.filter(student=student, lesson__course=course).delete()
+    e.delete()
+    still = CourseEnrollment.objects.filter(student=student, course__trainer=course.trainer,
+                                            status__in=("pending", "confirmed")).exists()
+    if course.trainer and not still:
+        Connection.objects.filter(corps_member=student, trainer=course.trainer).delete()
 
 
 def _nf():
@@ -118,7 +131,6 @@ class ConfirmEnrollmentView(_Action):
             was_claim = e.status == "pending" and e.payment_method == "bank_transfer"
             e.status = "confirmed"
             e.confirmed_by, e.confirmed_at = request.user, now()
-            e.removed_by, e.removed_at = None, None
             e.refund_requested = False
             if was_claim and course.is_paid:
                 e.amount_paid, e.payment_verified = course.price, True
@@ -142,17 +154,16 @@ class RejectEnrollmentView(_Action):
                 return _nf()
             if e.status != "pending":
                 return Response({"error": "Only a pending request can be declined."}, status=status.HTTP_400_BAD_REQUEST)
-            e.status, e.note = "rejected", reason or e.note
-            e.save(update_fields=["status", "note"])
+            _revert(e)
         notify(e.student, "Enrolment not confirmed",
                f"The trainer could not confirm your payment for “{e.course.title}”."
                + (f" Reason: {reason}" if reason else " Please contact the trainer."),
                reason="enrolment", link=course_link(e.course))
-        return Response({"ok": True, "enrollment": _row(e)})
+        return Response({"ok": True, "message": "Declined. The request has been cleared."})
 
 
 class RemoveEnrollmentView(_Action):
-    """De-enrol a corps member. Access ends now; progress is kept in case they are reinstated."""
+    """De-enrol a corps member: the enrolment is deleted and they can enrol again."""
 
     def post(self, request, enrollment_id):
         reason = str(request.data.get("reason") or "").strip()[:300]
@@ -163,14 +174,12 @@ class RemoveEnrollmentView(_Action):
             if e.status not in ("confirmed", "pending"):
                 return Response({"error": "This corps member is not enrolled."}, status=status.HTTP_400_BAD_REQUEST)
             paid = e.status == "confirmed" and (e.payment_verified or e.amount_paid > 0)
-            e.status, e.removed_by, e.removed_at = "removed", request.user, now()
-            e.note = reason or e.note
-            e.save(update_fields=["status", "removed_by", "removed_at", "note"])
+            _revert(e)
         notify(e.student, "Removed from course",
                f"You were removed from “{e.course.title}”." + (f" Reason: {reason}" if reason else "")
-               + " Contact your trainer if you think this is a mistake.",
+               + " You can enrol again if you wish.",
                reason="enrolment", link=course_link(e.course))
-        msg = "Removed. Their access has ended."
+        msg = "Removed. They can enrol again."
         if paid:
             msg += " Any refund of what they paid is not automatic; settle it with them directly."
-        return Response({"ok": True, "message": msg, "refundNotAutomatic": paid, "enrollment": _row(e)})
+        return Response({"ok": True, "message": msg, "refundNotAutomatic": paid})
