@@ -603,12 +603,23 @@ class Connection(models.Model):
 
 
 class CourseEnrollment(models.Model):
-    """Free enrolment in a course. Payment fields are retained for historic records."""
+    """A corps member's place in a course.
+
+    Free courses confirm immediately. Priced Post-Camp courses confirm when the Paystack payment is verified, or when
+    the trainer confirms a direct bank transfer. A trainer can later remove (de-enrol) the student.
+    """
     STATUS_CHOICES = [
         ("pending", "Pending"),
         ("confirmed", "Confirmed"),
         ("rejected", "Rejected"),
         ("refunded", "Refunded"),
+        ("removed", "Removed by trainer"),
+    ]
+    METHOD_CHOICES = [
+        ("", "Free / not applicable"),
+        ("paystack", "Paystack"),
+        ("bank_transfer", "Direct bank transfer"),
+        ("trainer", "Added by trainer"),
     ]
 
     student = models.ForeignKey(
@@ -638,6 +649,11 @@ class CourseEnrollment(models.Model):
     refund_processed = models.BooleanField(default=False)
     refund_processed_at = models.DateTimeField(null=True, blank=True)
     refund_note = models.TextField(blank=True, default="")
+    payment_method = models.CharField(max_length=16, choices=METHOD_CHOICES, blank=True, default="")
+    note = models.CharField(max_length=300, blank=True, default="")      # student's transfer note / trainer's reason
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="removed_enrollments")
+    removed_at = models.DateTimeField(null=True, blank=True)
     enrolled_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

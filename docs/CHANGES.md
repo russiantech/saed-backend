@@ -1,5 +1,15 @@
 # Changed / added / removed
 
+## 2.7.0
+* **Post-Camp course fee now mirrors In-Camp lessons:** Paystack is always offered (split to the trainer's verified subaccount when they have one, `paymentOptions.paystackSplit`), and the trainer's account details are shown directly beside it with an "I have paid" button.
+* **Fixed (PostgreSQL):** confirm/decline/remove on `/trainer/enrollments/` failed with "FOR UPDATE cannot be applied to the nullable side of an outer join"; the row lock now applies to the enrolment only.
+* **Fixed – enrol/pay loop on Post-Camp courses.** The course payload now carries `requiresPayment` and `paymentOptions` where the page reads them; the enrol button opens a payment panel instead of repeating the notice.
+* **Payment routes, consistently:** Paystack (split to the trainer's verified subaccount) or a direct bank transfer to the trainer's configured account (corps member claims it, trainer confirms). `POST /courses/{id}/enroll/` accepts `{method: "bank_transfer"}` (202, pending).
+* **Trainer enrolment management:** `GET /trainer/enrollments/` and `confirm` / `reject` / `remove` actions (de-enrol and re-enrol), with notifications. Needs migration `0010_enrollment_management` — run `python manage.py migrate`.
+* **Permanent account deletion:** `DELETE /manage/users/{id}/` with `{confirmEmail}` (SAED/Dunis admins; protected admin accounts and self excluded). Trainer courses are unpublished; payment history is retained.
+* **Safari / iPhone / iPad session fix:** Safari blocks cross-site cookies when the app and API sit on different domains. Login accepts `tokenAuth: true` and returns `sessionToken`; send it as `Authorization: Bearer`. Ends on logout, password change or deactivation. Best long-term fix: host the app and API under the same registrable domain.
+* OpenAPI: new endpoints and the `bearerSession` scheme.
+
 ## Removed
 * **Modules** (model, API, UI) — lessons now belong directly to a course.
 * **Course-level price** and any "pay for the whole course" flow.

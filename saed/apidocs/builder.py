@@ -129,7 +129,7 @@ def _operation(route, method, view, cls):
     if kind == "public":
         op["security"] = []
     else:
-        op["security"] = [{"sessionAuth": []}]
+        op["security"] = [{"sessionAuth": []}, {"bearerSession": []}]
 
     src = _source(cls, method) if cls else ""
     for q in cur.get("query", None) or _fields(src, _QUERY_RE):
@@ -217,7 +217,12 @@ def build_spec():
             "securitySchemes": {
                 "sessionAuth": {"type": "apiKey", "in": "cookie", "name": settings.SESSION_COOKIE_NAME,
                                 "description": "Django session cookie set by `POST /auth/login/`. "
-                                               "Unsafe methods must also send `X-CSRFToken` (from `GET /csrf/`)."}},
+                                               "Unsafe methods must also send `X-CSRFToken` (from `GET /csrf/`)."},
+                "bearerSession": {"type": "http", "scheme": "bearer",
+                                  "description": "Cookie-less fallback for browsers that block cross-site cookies (Safari/iOS). "
+                                                 "Send `tokenAuth: true` to `POST /auth/login/`; the response carries `sessionToken`, "
+                                                 "which is then sent as `Authorization: Bearer <token>`. No CSRF token is needed. "
+                                                 "It ends on logout, password change or deactivation."}},
             "schemas": curated.SCHEMAS,
             "responses": curated.RESPONSES,
         },

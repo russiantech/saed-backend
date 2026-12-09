@@ -1,4 +1,28 @@
+import json
+
 from django.middleware.gzip import GZipMiddleware
+
+
+class SessionTokenMiddleware:
+    """Adds ``sessionToken`` to the JSON body of a sign-in response when the client asked for it (see
+    ``saed.authentication``). Only responses flagged by `_login` are touched."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        token = getattr(request, "_saed_session_token", None)
+        if token and 200 <= response.status_code < 300 and "json" in (response.get("Content-Type") or ""):
+            try:
+                body = json.loads(response.content)
+                if isinstance(body, dict):
+                    body["sessionToken"] = token
+                    response.content = json.dumps(body).encode()
+                    response["Cache-Control"] = "no-store"
+            except ValueError:
+                pass
+        return response
 
 
 class JsonGZipMiddleware(GZipMiddleware):

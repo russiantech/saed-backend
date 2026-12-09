@@ -318,6 +318,7 @@ def _effect_course_fee(payment: Payment):
     enrollment.payment_verified = True
     enrollment.amount_paid = config.kobo_to_naira(payment.expected_amount_kobo)
     enrollment.refund_requested = False
+    enrollment.payment_method = "paystack"
     enrollment.save()
     ensure_trainer_connection(payment.payer, course.trainer, "active")
     notify(payment.payer, "Enrolment confirmed",

@@ -57,10 +57,20 @@ from django.http import JsonResponse as _JsonResponse
 def csrf(request):
     return _JsonResponse({"csrfToken": _get_token(request)})
 
-def me(request):
-    if not request.user.is_authenticated:
-        return _JsonResponse({"user": None})
-    return _JsonResponse({"user": user_payload(request.user, request, lifecycle_info=True)})
+from rest_framework.views import APIView as _APIView
+from rest_framework.response import Response as _Response
+
+
+class MeView(_APIView):
+    """The signed-in user (or null). Honours the cookie session and the Authorization-header fallback."""
+
+    def get(self, request):
+        if not request.user.is_authenticated:
+            return _Response({"user": None})
+        return _Response({"user": user_payload(request.user, request, lifecycle_info=True)})
+
+
+me = MeView.as_view()
 
 
 # Auth views (DRF APIViews)
@@ -90,6 +100,11 @@ from .courses import (
     CourseListView, ManageCoursesView, ManageCourseDetailView, MyEnrollmentsView, CourseEnrollView,
     AdminCoursesView, ReviewCourseView, RestrictCourseView, UnrestrictCourseView, CourseDetailView,
     CourseProgressView, LessonCompleteView, CourseEnrollmentStatusView,
+)
+
+# Enrolment management (Post-Camp trainers)
+from .enrollments import (
+    TrainerEnrollmentsView, ConfirmEnrollmentView, RejectEnrollmentView, RemoveEnrollmentView,
 )
 
 # Lessons (management, viewer, media, access)

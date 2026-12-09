@@ -7,7 +7,7 @@ This repository is **only the API**. The web app is a separate repository (`saed
 
 | | |
 |---|---|
-| Version | **2.6.0** (API contract version in `saed/apidocs/curated.py`) |
+| Version | **2.7.0** (API contract version in `saed/apidocs/curated.py`) |
 | Runtime | Python 3.10 – 3.13 · Django 5.2 (4.2 and 3.2 supported, see below) · Django REST Framework |
 | Database | SQLite (development) or PostgreSQL 16 — one setting, `DATABASE_URL` |
 | Auth | Cookie session + CSRF header (`X-CSRFToken`), no tokens in `localStorage` |
@@ -137,7 +137,8 @@ docs/              README guides, API.md, openapi.json, CHANGES, MIGRATION, TEST
 ## 9. Compatibility with the frontend
 | Backend | Frontend | Notes |
 |---|---|---|
-| 2.6.x | **2.6.x** (frontend 2.6.0 current) | course fee (Post-Camp), list pagination;  streams, tracks, proposals, reports, `config.js` runtime API address |
+| 2.7.x | **2.7.x** (frontend 2.7.0 current) | enrolment management, direct-transfer payments, account deletion, Bearer session fallback for Safari (migration 0010) |
+| 2.6.x | 2.6.x | course fee (Post-Camp), list pagination;  streams, tracks, proposals, reports, `config.js` runtime API address |
 | 2.5.x | 2.4.x | **not compatible**: sign-up now takes `accountMode` `in_camp`/`post_camp` (no `both`) and In-Camp needs a `streamId` |
 | 2.4.x | 2.4.x | previous release |
 
@@ -154,3 +155,6 @@ Deploy order for an upgrade: **backend first** (`migrate`), then the frontend.
 | `'transaction_mode' is an invalid keyword argument` | fixed in 2.5.0 (only used on Django ≥ 5.1) |
 | "Your sign-in session could not be established" | app and API on different sites → `docs/DEPLOYMENT.md` §2 |
 | 403 `CSRF Failed: Origin checking failed` | the app's origin is missing from `CSRF_TRUSTED_ORIGINS` / `CORS_ALLOWED_ORIGINS` (include `https://`; on Django 3.2 the scheme is stripped automatically) |
+
+## Safari / iPhone sessions (cross-site cookies)
+If the app and the API live on different registrable domains, Safari/iOS (ITP) drops the session cookie while Android Chrome keeps it. The frontend therefore falls back to `Authorization: Bearer <sessionToken>` (see `saed/authentication.py`). For the most reliable setup, serve both under one domain (e.g. `app.example.com` and `api.example.com`) and set `SESSION_COOKIE_DOMAIN=.example.com`. After upgrading, run `python manage.py migrate`.

@@ -1,7 +1,7 @@
 """Hand-written documentation layered on top of the introspected OpenAPI spec."""
 import re
 
-API_VERSION = "2.6.0"
+API_VERSION = "2.7.0"
 
 DESCRIPTION = """\
 The SAED API powers the Skills Acquisition & Entrepreneurship Development platform for NYSC corps members,
@@ -187,7 +187,8 @@ OPERATIONS = {
     "GET /auth/me/": {"summary": "Current user", "description": "Returns `{\"user\": null}` when signed out.",
                       "response": {"description": "Current user.", "content": {"application/json": {"schema": _body({"user": {"anyOf": [{"$ref": "#/components/schemas/User"}, {"type": "null"}]}})}}}},
     "POST /auth/login/": {"summary": "Sign in", "description": "Creates a session. Throttled (scope `auth`).",
-                          "body": _body({"email": S, "username": S, "password": S}, ["password"])},
+                          "body": _body({"email": S, "username": S, "password": S, "tokenAuth": {"type": "boolean"}}, ["password"]),
+                          "description": "Creates a session. Throttled (scope `auth`). Send `tokenAuth: true` to also receive `sessionToken` for `Authorization: Bearer` use where cookies are blocked (Safari/iOS)."},
     "POST /auth/logout/": {"summary": "Sign out"},
     "POST /auth/signup/": {"summary": "Register a corps member", "created": True},
     "POST /auth/trainer-signup/": {"summary": "Register a trainer", "created": True},
@@ -198,7 +199,7 @@ OPERATIONS = {
     "POST /auth/verify-reset-code/": {"summary": "Verify a password-reset code"},
     "POST /auth/reset-password/": {"summary": "Set a new password using a verified code"},
     "PATCH /auth/update-profile/": {"summary": "Update my profile"},
-    "POST /courses/{course_id}/enroll/": {"summary": "Enrol in a course (one step)", "description": "Enrols the corps member and auto-connects them to the course trainer. Idempotent. A priced Post-Camp course answers 402 `paymentRequired`: enrol through `POST /payments/course/` instead."},
+    "POST /courses/{course_id}/enroll/": {"summary": "Enrol in a course (one step)", "description": "Enrols the corps member and auto-connects them to the course trainer. Idempotent. A priced Post-Camp course answers 402 `paymentRequired` with `paymentOptions`: pay with Paystack (`POST /payments/course/`, split to the trainer's verified subaccount) or send `{method: \"bank_transfer\"}` to claim a direct transfer to the trainer's account (202, pending until the trainer confirms). Removed/declined members get 403."},
     "POST /courses/enroll/": {"summary": "Enrol in a course (courseId in body)"},
     "GET /lessons/{lesson_id}/": {"summary": "View a lesson", "description": "Returns the lesson plus `isAuthorized`; locked premium lessons omit media URLs."},
     "GET /lessons/{lesson_id}/media/{kind}/": {"summary": "Stream private lesson media",
@@ -236,6 +237,14 @@ OPERATIONS = {
 
 SD = "Admin (saed_admin / dunis_admin) only."
 OPERATIONS.update({
+    "DELETE /manage/users/{user_id}/": {"summary": "Permanently delete an account",
+        "description": SD + " Body `{confirmEmail}` must equal the account e-mail. **400** for your own account, **403** for Dunis Admin accounts (and for SAED-admin accounts unless you are Dunis Admin). A trainer's courses are unpublished; payment history is kept with the payer/trainer details recorded; uploaded files are removed.",
+        "body": _body({"confirmEmail": S}, ["confirmEmail"])},
+    "GET /trainer/enrollments/": {"summary": "Enrolments in my Post-Camp courses",
+        "description": "Trainer (or admin). Filters `status` (pending/confirmed/rejected/removed/refunded), `courseId`, `q`; paginated (`page`, `pageSize`). Pending transfers first. Returns `enrollments`, `counts`, `courses`, `pagination`."},
+    "POST /trainer/enrollments/{enrollment_id}/confirm/": {"summary": "Confirm a transfer or re-enrol", "description": "Confirms a pending bank-transfer claim, or re-enrols a removed/declined corps member."},
+    "POST /trainer/enrollments/{enrollment_id}/reject/": {"summary": "Decline a transfer claim", "description": "Optional `{reason}`; the corps member is notified."},
+    "POST /trainer/enrollments/{enrollment_id}/remove/": {"summary": "De-enrol a corps member", "description": "Optional `{reason}`. Access ends immediately; progress is kept. Money paid is **not** refunded automatically."},
     "GET /streams/": {"summary": "Open streams (public)", "description": "Streams a corps member can still join (active and not past their deactivation date), with their camps. Used by the In-Camp sign-up form."},
     "GET /manage/streams/": {"summary": "List streams", "description": SD + " Optional `year`. Each stream carries counts of camps, courses, corps members, trainers and pending proposals."},
     "POST /manage/streams/": {"summary": "Create a stream", "created": True,

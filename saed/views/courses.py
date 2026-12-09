@@ -455,6 +455,20 @@ def _progress(user, course):
             "percentage": round(len(done) / total * 100) if total else 0, "completedLessonIds": sorted(done)}
 
 
+def payout_options(course):
+    """How a corps member can pay this course's trainer: Paystack (split straight to the trainer's verified
+    subaccount) and/or a direct bank transfer to the trainer's configured account (the trainer confirms receipt)."""
+    prof = getattr(course.trainer, "profile", None)
+    # Paystack is always offered (like In-Camp lessons). With the trainer's verified subaccount the money is split straight
+    # to them; otherwise it settles to the platform account and is passed on.
+    split = bool(prof and prof.bank_verified and prof.paystack_subaccount_code)
+    bank = None
+    if prof and prof.account_number and prof.bank_name and prof.account_name:
+        bank = {"bankName": prof.bank_name, "accountNumber": prof.account_number,
+                "accountName": prof.account_name, "verified": prof.bank_verified}
+    return {"paystack": True, "paystackSplit": split, "bankTransfer": bank, "available": True}
+
+
 class CourseDetailView(APIView):
     """One course with its lessons. Lesson content is returned only if the viewer is entitled."""
     permission_classes = [IsAuthenticatedAPI]
@@ -494,16 +508,28 @@ class CourseDetailView(APIView):
             if p.account_number and p.bank_name and p.account_name:
                 bank = {"bankName": p.bank_name, "accountNumber": p.account_number,
                         "accountName": p.account_name, "verified": p.bank_verified}
+        payload = course_payload(course, request)
+        corps = role_for(user) == "corps_member"
+        needs_payment = bool(course.course_type == "post_camp" and course.is_paid and not enrolled
+                             and not owner and not admin and corps)
+        my = CourseEnrollment.objects.filter(student=user, course=course).first() if corps else None
+        payment_options = None
+        if needs_payment:
+            payment_options = {**payout_options(course), "requestStatus": my.status if my and my.payment_method == "bank_transfer" else None,
+                               "removed": bool(my and my.status == "removed"),
+                               "rejected": bool(my and my.status == "rejected")}
+        payload["requiresPayment"] = needs_payment
+        payload["enrollmentStatus"] = my.status if my else None
+        payload["paymentOptions"] = payment_options
         return Response({
-            "course": course_payload(course, request),
+            "course": payload,
             "isOwner": owner,
             "isEnrolled": enrolled,
             "canConsume": can_consume,
             "inCampBlocked": blocked,
             "enrolledCount": course.enrollments.filter(status="confirmed").count(),
-            "requiresPayment": bool(course.course_type == "post_camp" and course.is_paid and not enrolled
-                                    and not owner and not admin
-                                    and role_for(user) == "corps_member"),
+            "requiresPayment": needs_payment,
+            "paymentOptions": payment_options,
             "trainer": trainer_data,
             "bankTransfer": bank,
             "lessons": out,
@@ -543,7 +569,7 @@ class MyEnrollmentsView(APIView):
     permission_classes = [HasRole("corps_member")]
 
     def get(self, request):
-        qs = CourseEnrollment.objects.filter(student=request.user).exclude(status__in=("rejected",)) \
+        qs = CourseEnrollment.objects.filter(student=request.user).exclude(status__in=("rejected", "removed")) \
             .select_related("course", "course__trainer", "course__trainer__profile", "course__orientation_camp")
         qs = qs.filter(course__course_type=stream_svc.track_of(request.user) or "post_camp")
         q = (request.GET.get("q") or "").strip()
@@ -592,15 +618,38 @@ class CourseEnrollView(APIView):
                 conn = ensure_trainer_connection(request.user, course.trainer, "active")
                 return Response({"ok": True, "alreadyEnrolled": True, "courseId": str(course.public_id),
                                  "connected": bool(conn), "message": "You are already enrolled."})
-            if enrollment.status == "rejected":
-                return Response({"error": "The trainer has declined your enrolment in this course."},
+            if enrollment.status in ("rejected", "removed"):
+                return Response({"error": "The trainer has " + ("removed you from" if enrollment.status == "removed"
+                                                                 else "declined your enrolment in") +
+                                 " this course. Contact the trainer if this is a mistake."},
                                 status=status.HTTP_403_FORBIDDEN)
             if course.course_type == "post_camp" and course.is_paid:
-                # Paid Post-Camp course: enrolment is only ever confirmed by a verified payment.
+                # Paid Post-Camp course: confirmed only by a verified Paystack payment or by the trainer confirming a
+                # direct bank transfer. Here the corps member may claim a transfer (method=bank_transfer).
+                method = str(request.data.get("method") or "").strip()
+                opts = payout_options(course)
+                if method == "bank_transfer":
+                    if not opts["bankTransfer"]:
+                        transaction.set_rollback(True)
+                        return Response({"error": "This trainer has not added bank details. Pay with Paystack instead."},
+                                        status=status.HTTP_400_BAD_REQUEST)
+                    note = str(request.data.get("note") or "").strip()[:300]
+                    enrollment.status, enrollment.payment_method, enrollment.note = "pending", "bank_transfer", note
+                    enrollment.save(update_fields=["status", "payment_method", "note"])
+                    who = request.user.get_full_name() or request.user.email
+                    notify(course.trainer, "Enrolment payment to confirm",
+                           f"{who} says they paid ₦{course.price:,.2f} by bank transfer to enrol in “{course.title}”. "
+                           "Confirm that the money arrived, then confirm their enrolment.",
+                           reason="enrolment", link="/app/enrollments", cta_label="Review enrolments")
+                    return Response({"ok": True, "status": "pending", "paymentMethod": "bank_transfer",
+                                     "courseId": str(course.public_id),
+                                     "message": "Request sent. You are enrolled as soon as the trainer confirms your transfer."},
+                                    status=status.HTTP_202_ACCEPTED)
                 if created:
                     transaction.set_rollback(True)   # do not leave a pending row behind for an unpaid attempt
                 return Response({"error": "This course has an enrolment fee. Pay to enrol.", "paymentRequired": True,
-                                 "price": str(course.price), "courseId": str(course.public_id)},
+                                 "price": str(course.price), "courseId": str(course.public_id),
+                                 "paymentOptions": opts},
                                 status=status.HTTP_402_PAYMENT_REQUIRED)
             confirmed = CourseEnrollment.objects.filter(course=course, status="confirmed").count()
             if confirmed >= course.max_students:

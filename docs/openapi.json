@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SAED Learning Platform API",
-    "version": "2.6.0",
+    "version": "2.7.0",
     "summary": "REST API for the SAED In-Camp / Post-Camp learning platform.",
     "description": "The SAED API powers the Skills Acquisition & Entrepreneurship Development platform for NYSC corps members,\ntheir trainers and SAED / Dunis administrators.\n\n## Authentication\nSession-cookie authentication. `POST /auth/login/` sets the session cookie. **All unsafe requests\n(POST/PUT/PATCH/DELETE) must send the `X-CSRFToken` header** — fetch the token from `GET /csrf/`.\nIn Swagger UI the header is added automatically.\n\n## Roles\n`corps_member`, `trainer`, `saed_admin`, `dunis_admin`. Each operation lists the roles allowed to call it.\n\n## Errors\nFailures return JSON `{\"error\": \"<human readable message>\"}` (validation errors may add `fields`).\nAuthentication throttling returns **429** with a `Retry-After` header.\n\n## Payments\nPaystack amounts are in **kobo** (`amountKobo`) and always verified server-side against the amount the\nserver requested. Never trust a browser callback — call `POST /payments/verify/` or rely on the signed\nwebhook (`POST /webhooks/paystack/`, `x-paystack-signature` HMAC-SHA512, idempotent).\n\n## Media\nLesson videos/documents are private. They are streamed by `GET /lessons/{lesson_id}/media/{kind}/` after an\naccess check, with HTTP `Range` support. They are never exposed via a public URL.\n\n## Pagination\nList endpoints that accept `page` / `pageSize` return `{\"results\": [...], \"count\": n, \"page\": p, \"pageSize\": s}`.\n",
     "license": {
@@ -94,6 +94,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -133,6 +136,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -169,6 +175,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -211,6 +220,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -259,6 +271,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -338,6 +353,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -400,6 +418,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -443,6 +464,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -485,6 +509,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -523,6 +550,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -545,6 +575,14 @@
                       "string"
                     ],
                     "description": ""
+                  },
+                  "method": {
+                    "type": "string",
+                    "description": ""
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Free-text note."
                   }
                 }
               }
@@ -699,7 +737,7 @@
           "Auth"
         ],
         "summary": "Sign in",
-        "description": "Creates a session. Throttled (scope `auth`).\n\n**Access.** Public (no authentication).",
+        "description": "Creates a session. Throttled (scope `auth`). Send `tokenAuth: true` to also receive `sessionToken` for `Authorization: Bearer` use where cookies are blocked (Safari/iOS).\n\n**Access.** Public (no authentication).",
         "x-roles": [],
         "parameters": [],
         "security": [],
@@ -721,6 +759,9 @@
                   },
                   "password": {
                     "type": "string"
+                  },
+                  "tokenAuth": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -1196,6 +1237,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -1364,6 +1408,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1401,6 +1448,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -1483,6 +1533,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -1544,6 +1597,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1592,6 +1648,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1647,6 +1706,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1718,6 +1780,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -1740,6 +1805,14 @@
                       "string"
                     ],
                     "description": ""
+                  },
+                  "method": {
+                    "type": "string",
+                    "description": ""
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Free-text note."
                   }
                 }
               }
@@ -1794,6 +1867,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1842,6 +1918,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -1864,6 +1943,14 @@
                       "string"
                     ],
                     "description": ""
+                  },
+                  "method": {
+                    "type": "string",
+                    "description": ""
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Free-text note."
                   }
                 }
               }
@@ -1921,6 +2008,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -1976,6 +2066,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2029,6 +2122,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2151,6 +2247,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2189,6 +2288,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -2254,6 +2356,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2302,6 +2407,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -2367,6 +2475,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2405,6 +2516,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2500,6 +2614,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2539,6 +2656,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2585,6 +2705,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2681,6 +2804,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -2742,6 +2868,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2782,6 +2911,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2832,6 +2964,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -2893,6 +3028,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -2929,6 +3067,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3067,6 +3208,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3116,6 +3260,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3169,6 +3316,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3221,6 +3371,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3296,6 +3449,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3352,6 +3508,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3428,6 +3587,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3475,6 +3637,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3513,6 +3678,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3597,6 +3765,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3648,6 +3819,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3719,6 +3893,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3773,6 +3950,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -3824,6 +4004,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3905,6 +4088,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -3979,6 +4165,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4063,6 +4252,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4106,6 +4298,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4143,6 +4338,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4243,6 +4441,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4344,6 +4545,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4388,6 +4592,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4426,6 +4633,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4539,6 +4749,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4638,6 +4851,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4694,6 +4910,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4740,6 +4959,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4777,6 +4999,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -4873,6 +5098,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -4923,6 +5151,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -5016,6 +5247,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5069,6 +5303,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -5144,6 +5381,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5200,6 +5440,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -5265,6 +5508,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5302,6 +5548,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5355,6 +5604,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5405,6 +5657,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5459,6 +5714,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5502,6 +5760,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5539,6 +5800,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5592,6 +5856,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5642,6 +5909,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -5813,6 +6083,60 @@
           }
         },
         "x-csrf": "Requires the `X-CSRFToken` header (see `GET /csrf/`)."
+      },
+      "delete": {
+        "operationId": "delete_manage_users_by_user_id",
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Permanently delete an account (a real delete, unlike the reversible \"Remove\" status).",
+        "description": "Body: ``{\"confirmEmail\": \"<the account's email>\"}`` - a deliberate extra step so a stray click can't do it.\nRules: you cannot delete yourself; a Dunis Admin account can never be deleted here; a SAED Admin account can\nonly be deleted by a Dunis Admin. Everything the person owns is deleted with the account (profile,\nenrolments, progress, notifications, complaints, connections, uploaded files). Their courses are\nunpublished rather than left orphaned. Payment records are kept for the books (with the payer's email\nsaved on the record) since money history must not vanish.\n\n**Access.** Roles: `dunis_admin`, `saed_admin`.",
+        "x-roles": [
+          "dunis_admin",
+          "saed_admin"
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "User id."
+          }
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-csrf": "Requires the `X-CSRFToken` header (see `GET /csrf/`)."
       }
     },
     "/media/upload/": {
@@ -5828,6 +6152,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -5892,6 +6219,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5930,6 +6260,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -5992,6 +6325,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6042,6 +6378,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6137,6 +6476,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6172,6 +6514,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6232,6 +6577,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6289,6 +6637,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6332,6 +6683,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6395,6 +6749,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6454,6 +6811,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6521,6 +6881,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6559,6 +6922,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6623,6 +6989,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6734,6 +7103,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6773,6 +7145,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6834,6 +7209,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -6904,6 +7282,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -6940,6 +7321,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "requestBody": {
@@ -7018,6 +7402,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7066,6 +7453,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7107,6 +7497,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7130,6 +7523,261 @@
         }
       }
     },
+    "/trainer/enrollments/": {
+      "get": {
+        "operationId": "get_trainer_enrollments",
+        "tags": [
+          "Trainers"
+        ],
+        "summary": "Enrolments in my Post-Camp courses",
+        "description": "Trainer (or admin). Filters `status` (pending/confirmed/rejected/removed/refunded), `courseId`, `q`; paginated (`page`, `pageSize`). Pending transfers first. Returns `enrollments`, `counts`, `courses`, `pagination`.\n\n**Access.** Roles: `dunis_admin`, `saed_admin`, `trainer`.",
+        "x-roles": [
+          "dunis_admin",
+          "saed_admin",
+          "trainer"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/trainer/enrollments/{enrollment_id}/confirm/": {
+      "post": {
+        "operationId": "post_trainer_enrollments_by_enrollment_id_confirm",
+        "tags": [
+          "Trainers"
+        ],
+        "summary": "Confirm Enrollment (POST)",
+        "description": "**Access.** Roles: `dunis_admin`, `saed_admin`, `trainer`.",
+        "x-roles": [
+          "dunis_admin",
+          "saed_admin",
+          "trainer"
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Enrollment id."
+          }
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-csrf": "Requires the `X-CSRFToken` header (see `GET /csrf/`)."
+      }
+    },
+    "/trainer/enrollments/{enrollment_id}/reject/": {
+      "post": {
+        "operationId": "post_trainer_enrollments_by_enrollment_id_reject",
+        "tags": [
+          "Trainers"
+        ],
+        "summary": "Reject Enrollment (POST)",
+        "description": "**Access.** Roles: `dunis_admin`, `saed_admin`, `trainer`.",
+        "x-roles": [
+          "dunis_admin",
+          "saed_admin",
+          "trainer"
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Enrollment id."
+          }
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "description": ""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-csrf": "Requires the `X-CSRFToken` header (see `GET /csrf/`)."
+      }
+    },
+    "/trainer/enrollments/{enrollment_id}/remove/": {
+      "post": {
+        "operationId": "post_trainer_enrollments_by_enrollment_id_remove",
+        "tags": [
+          "Trainers"
+        ],
+        "summary": "Remove Enrollment (POST)",
+        "description": "**Access.** Roles: `dunis_admin`, `saed_admin`, `trainer`.",
+        "x-roles": [
+          "dunis_admin",
+          "saed_admin",
+          "trainer"
+        ],
+        "parameters": [
+          {
+            "name": "enrollment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Enrollment id."
+          }
+        ],
+        "security": [
+          {
+            "sessionAuth": []
+          },
+          {
+            "bearerSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "description": ""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-csrf": "Requires the `X-CSRFToken` header (see `GET /csrf/`)."
+      }
+    },
     "/trainers/": {
       "get": {
         "operationId": "get_trainers",
@@ -7145,6 +7793,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7191,6 +7842,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7237,6 +7891,9 @@
         "security": [
           {
             "sessionAuth": []
+          },
+          {
+            "bearerSession": []
           }
         ],
         "responses": {
@@ -7308,6 +7965,11 @@
         "in": "cookie",
         "name": "sessionid",
         "description": "Django session cookie set by `POST /auth/login/`. Unsafe methods must also send `X-CSRFToken` (from `GET /csrf/`)."
+      },
+      "bearerSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Cookie-less fallback for browsers that block cross-site cookies (Safari/iOS). Send `tokenAuth: true` to `POST /auth/login/`; the response carries `sessionToken`, which is then sent as `Authorization: Bearer <token>`. No CSRF token is needed. It ends on logout, password change or deactivation."
       }
     },
     "schemas": {

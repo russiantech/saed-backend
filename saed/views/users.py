@@ -48,7 +48,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from ..services import media
-from ..models import Profile
+from ..models import Course, Lesson, Payment, Profile
 from .base import (
     _log_error, _log_info, _log_warning,
     read_json, clean_email, user_payload, _safe_int,
@@ -287,3 +287,59 @@ class ManageUserDetailView(APIView):
 
         return Response({"user": user_payload(user, request, lifecycle_info=True)})
 
+
+    def delete(self, request, user_id):
+        """Permanently delete an account (a real delete, unlike the reversible "Remove" status).
+
+        Body: ``{"confirmEmail": "<the account's email>"}`` - a deliberate extra step so a stray click can't do it.
+        Rules: you cannot delete yourself; a Dunis Admin account can never be deleted here; a SAED Admin account can
+        only be deleted by a Dunis Admin. Everything the person owns is deleted with the account (profile,
+        enrolments, progress, notifications, complaints, connections, uploaded files). Their courses are
+        unpublished rather than left orphaned. Payment records are kept for the books (with the payer's email
+        saved on the record) since money history must not vanish.
+        """
+        user = User.objects.select_related("profile").filter(id=user_id).first()
+        if user is None:
+            return Response({"error": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        if user.id == request.user.id:
+            return Response({"error": "You cannot delete your own account."}, status=status.HTTP_400_BAD_REQUEST)
+        actor, target = role_for(request.user), role_for(user)
+        if target == "dunis_admin" or (target == "saed_admin" and actor != "dunis_admin") or user.is_superuser:
+            return Response({"error": "This account cannot be deleted from here."}, status=status.HTTP_403_FORBIDDEN)
+        confirm = str(request.data.get("confirmEmail", "")).strip().lower()
+        if not confirm or confirm != (user.email or "").lower():
+            return Response({"error": "Type the account's email address to confirm the deletion.",
+                             "fields": {"confirmEmail": "Email does not match."}},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        profile = getattr(user, "profile", None)
+        files = []
+        if profile:
+            files = [f for f in (profile.profile_picture, profile.partnership_letter) if f]
+        lessons = list(Lesson.objects.filter(course__trainer=user))
+        files += [f for les in lessons for f in (les.video_file, les.document_file) if f]
+        email, label = user.email, user.get_full_name() or user.email
+        try:
+            with transaction.atomic():
+                courses = Course.objects.filter(trainer=user)
+                unpublished = courses.update(is_published=False, is_active=False)
+                for pay in Payment.objects.filter(payer=user):
+                    pay.metadata = {**(pay.metadata or {}), "deleted_payer": email}
+                    pay.save(update_fields=["metadata"])
+                for pay in Payment.objects.filter(trainer=user):
+                    pay.metadata = {**(pay.metadata or {}), "deleted_trainer": email}
+                    pay.save(update_fields=["metadata"])
+                user.delete()
+        except Exception as exc:
+            _log_error(f"User delete error for {user_id}", exc=exc)
+            return Response({"error": "Could not delete this account."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        for f in files:        # after commit: the rows are gone, now remove the files
+            try:
+                f.storage.delete(f.name)
+            except Exception:  # noqa: BLE001 - a missing file must never undo a completed deletion
+                pass
+        _log_warning(f"Account deleted: {email} (role={target}) by admin {request.user.id}")
+        return Response({"ok": True, "deleted": {"id": user_id, "email": email},
+                         "coursesUnpublished": unpublished,
+                         "message": f"{label}'s account was permanently deleted."})

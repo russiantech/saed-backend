@@ -20,6 +20,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework import status
 
+from ..authentication import bearer_key, delete_session_key
 from ..models import Profile
 from ..services import media
 from .base import (
@@ -28,6 +29,24 @@ from .base import (
     read_json, clean_email, user_payload, _safe_int, validation_error,
     HasRole,
 )
+
+
+def _wants_token(request):
+    v = request.data.get("tokenAuth") if hasattr(request, "data") else None
+    return v is True or str(v).lower() in ("1", "true", "yes")
+
+
+def _login(request, user, backend=None):
+    """Django login + (only when the client asks for it) expose the session key to the web app.
+
+    Browsers that block cross-site cookies (Safari/WebKit on iPhone, iPad, Mac) cannot keep the session cookie, so
+    the app falls back to an ``Authorization: Bearer`` header. `SessionTokenMiddleware` adds ``sessionToken`` to the
+    JSON response when this flag is set; nothing is exposed otherwise.
+    """
+    login(request, user, backend=backend) if backend else login(request, user)
+    if _wants_token(request):
+        request.session.save()
+        getattr(request, "_request", request)._saed_session_token = request.session.session_key
 
 
 class LoginView(APIView):
@@ -80,7 +99,7 @@ class LoginView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            login(request, user)
+            _login(request, user)
 
             remember = data.get("remember", False)
             if not remember:
@@ -106,6 +125,9 @@ class LogoutView(APIView):
 
             user_id = user.id if user and user.is_authenticated else None
 
+            key = bearer_key(request)
+            if key:
+                delete_session_key(key)          # header-token session
             logout(request)
             _log_info(f"User {user_id} logged out")
         except Exception as exc:
@@ -339,7 +361,7 @@ class TrainerSignupView(APIView):
                 if partnership_letter:
                     profile.partnership_letter = partnership_letter
                     profile.save(update_fields=["partnership_letter"])
-                login(request, user)
+                _login(request, user)
                 _log_info(f"New trainer signed up: user {user.id}")
 
         except IntegrityError:
@@ -588,7 +610,7 @@ class AdminSignupView(APIView):
                     is_email_verified=True,
                     is_hidden=True,
                 )
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            _login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             _log_info(f"Admin account created: {email} (role={role})")
             return Response({"user": user_payload(user)}, status=status.HTTP_201_CREATED)
         except Exception as exc:
@@ -800,7 +822,7 @@ class VerifyCodeView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
 
         if profile.is_email_verified:
-            login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+            _login(request, user, backend="django.contrib.auth.backends.ModelBackend")
             return Response({"user": user_payload(user, request, lifecycle_info=True)})
 
         if not profile.email_verification_code or profile.email_verification_code != code:
@@ -822,6 +844,6 @@ class VerifyCodeView(APIView):
         profile.email_verification_code_at = None
         profile.save(update_fields=["is_email_verified", "is_verified", "email_verification_code", "email_verification_code_at"])
 
-        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        _login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         _log_info(f"User {user.id} verified email via code and logged in")
         return Response({"user": user_payload(user, request, lifecycle_info=True)})

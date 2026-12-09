@@ -62,6 +62,10 @@ urlpatterns = [
 
     # Courses (<course_id> is the public UUID; legacy integer ids are still accepted)
     path("courses/", views.CourseListView.as_view()),
+    path("trainer/enrollments/", views.TrainerEnrollmentsView.as_view()),
+    path("trainer/enrollments/<int:enrollment_id>/confirm/", views.ConfirmEnrollmentView.as_view()),
+    path("trainer/enrollments/<int:enrollment_id>/reject/", views.RejectEnrollmentView.as_view()),
+    path("trainer/enrollments/<int:enrollment_id>/remove/", views.RemoveEnrollmentView.as_view()),
     path("courses/enroll/", views.CourseEnrollView.as_view()),
     path("my-courses/", views.MyEnrollmentsView.as_view()),
     path("courses/<str:course_id>/", views.CourseDetailView.as_view()),
