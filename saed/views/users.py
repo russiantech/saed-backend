@@ -332,6 +332,11 @@ class ManageUserDetailView(APIView):
                 user.delete()
         except Exception as exc:
             _log_error(f"User delete error for {user_id}", exc=exc)
+            from django.db.utils import OperationalError, ProgrammingError
+            if isinstance(exc, (ProgrammingError, OperationalError)) and "does not exist" in str(exc):
+                return Response({"error": "The database is behind this version of the app. On the server run "
+                                          "`python manage.py migrate`, restart the app, then try again.",
+                                 "migrationsPending": True}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             return Response({"error": "Could not delete this account."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         for f in files:        # after commit: the rows are gone, now remove the files
